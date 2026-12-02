@@ -22,16 +22,25 @@
           type="text"
           :placeholder="searchPlaceholder"
           class="input w-full min-w-0"
+          @keydown.down.prevent="moveHighlight(1)"
+          @keydown.up.prevent="moveHighlight(-1)"
+          @keydown.enter.prevent="selectHighlighted"
           @keydown.escape.prevent="close"
         />
       </div>
       <ul ref="listRef" class="max-h-56 overflow-y-auto py-1" @scroll="onListScroll">
         <li v-if="loading && !options.length" class="px-3 py-2 text-sm text-slate-500">Loading…</li>
         <li
-          v-for="opt in options"
+          v-for="(opt, idx) in options"
           :key="String(opt.value)"
+          :ref="(el) => setOptionRef(el, idx)"
           class="px-3 py-2 text-sm cursor-pointer hover:bg-slate-50 whitespace-normal break-words"
-          :class="{ 'bg-blue-50 text-blue-700 font-medium': isSelected(opt.value) }"
+          :class="{
+            'bg-blue-50 text-blue-700 font-medium': isSelected(opt.value),
+            'bg-slate-100': highlightedIndex === idx && !isSelected(opt.value),
+            'ring-1 ring-inset ring-blue-300': highlightedIndex === idx && isSelected(opt.value),
+          }"
+          @mouseenter="highlightedIndex = idx"
           @click="selectOption(opt)"
         >
           {{ opt.label }}
@@ -68,6 +77,8 @@ const open = ref(false)
 const search = ref('')
 const options = ref([])
 const selectedOption = ref(null)
+const highlightedIndex = ref(-1)
+const optionRefs = ref([])
 const loading = ref(false)
 const hasMore = ref(true)
 
@@ -128,9 +139,39 @@ async function fetchOptions({ reset = false } = {}) {
     const items = (data.items || []).map(normalizeOption)
     options.value = reset ? items : [...options.value, ...items]
     hasMore.value = Boolean(data.hasMore)
+    if (reset) {
+      optionRefs.value = []
+      highlightedIndex.value = options.value.length ? 0 : -1
+    }
     syncSelected()
   } finally {
     if (seq === fetchSeq) loading.value = false
+  }
+}
+
+function setOptionRef(el, idx) {
+  if (el) optionRefs.value[idx] = el
+}
+
+function moveHighlight(delta) {
+  const len = options.value.length
+  if (!len) return
+  if (highlightedIndex.value < 0) {
+    highlightedIndex.value = delta > 0 ? 0 : len - 1
+  } else {
+    highlightedIndex.value = Math.min(len - 1, Math.max(0, highlightedIndex.value + delta))
+  }
+  nextTick(() => {
+    optionRefs.value[highlightedIndex.value]?.scrollIntoView({ block: 'nearest' })
+  })
+  if (highlightedIndex.value >= len - 3 && hasMore.value && !loading.value) {
+    fetchOptions()
+  }
+}
+
+function selectHighlighted() {
+  if (highlightedIndex.value >= 0 && highlightedIndex.value < options.value.length) {
+    selectOption(options.value[highlightedIndex.value])
   }
 }
 
@@ -138,6 +179,7 @@ function toggleOpen() {
   open.value = !open.value
   if (open.value) {
     search.value = ''
+    highlightedIndex.value = -1
     nextTick(() => searchInputRef.value?.focus())
     fetchOptions({ reset: true })
   }
@@ -146,6 +188,7 @@ function toggleOpen() {
 function close() {
   open.value = false
   search.value = ''
+  highlightedIndex.value = -1
 }
 
 function selectOption(opt) {
