@@ -1,5 +1,5 @@
 <template>
-  <div class="card max-w-full overflow-hidden !p-4 md:!p-6">
+  <div class="card max-w-full overflow-x-clip !p-4 md:!p-6">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
       <h1 class="mb-0 text-xl md:text-2xl">Delivery Challans</h1>
       <p v-if="total" class="empty m-0">Showing {{ challans.length }} of {{ total }}</p>
@@ -11,6 +11,25 @@
         placeholder="Search challan no / DC no / GSTIN..."
         @input="onSearchInput"
       />
+      <div class="w-full sm:w-64">
+        <SearchableMultiSelect
+          v-model="companyIds"
+          placeholder="All companies"
+          search-placeholder="Search companies..."
+          :load-options="loadCompanyOptions"
+          :option-label="(c) => `${c.code} — ${c.name}`"
+        />
+      </div>
+      <select
+        v-model="billedFilter"
+        class="select w-full sm:w-auto sm:min-w-[130px]"
+        aria-label="Filter by billed status"
+        @change="onBilledFilterChange"
+      >
+        <option value="">All status</option>
+        <option value="true">Billed</option>
+        <option value="false">Unbilled</option>
+      </select>
       <router-link class="btn w-full sm:w-auto justify-center" to="/challans/new">+ New Challan</router-link>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
@@ -103,13 +122,16 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import SearchableMultiSelect from '../components/SearchableMultiSelect.vue'
 import { downloadPdf, request } from '../api/http'
 import { formatChallanNo } from '../utils/challanNo'
 
 const PAGE_SIZE = 30
 
 const challans = ref([])
+const companyIds = ref([])
+const billedFilter = ref('')
 const search = ref('')
 const error = ref('')
 const loading = ref(false)
@@ -127,6 +149,16 @@ function formatDate(d) {
   return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()}`
 }
 
+async function loadCompanyOptions({ search: q }) {
+  const data = await request('/api/company?active=1')
+  const all = data.items || []
+  const term = String(q || '').trim().toLowerCase()
+  const items = term
+    ? all.filter((c) => `${c.code} ${c.name}`.toLowerCase().includes(term))
+    : all
+  return { items, total: items.length, hasMore: false }
+}
+
 async function loadPage({ reset = false } = {}) {
   if (loading.value) return
   if (!reset && !hasMore.value) return
@@ -135,9 +167,14 @@ async function loadPage({ reset = false } = {}) {
   error.value = ''
   try {
     const skip = reset ? 0 : challans.value.length
-    const data = await request(
-      `/api/challans?search=${encodeURIComponent(search.value)}&limit=${PAGE_SIZE}&skip=${skip}`,
-    )
+    const params = new URLSearchParams({
+      search: search.value,
+      limit: String(PAGE_SIZE),
+      skip: String(skip),
+    })
+    if (companyIds.value.length) params.set('company', companyIds.value.join(','))
+    if (billedFilter.value) params.set('billed', billedFilter.value)
+    const data = await request(`/api/challans?${params.toString()}`)
     const page = data.items || []
     total.value = data.total ?? page.length
     hasMore.value = Boolean(data.hasMore)
@@ -155,6 +192,16 @@ function onSearchInput() {
     hasMore.value = true
     loadPage({ reset: true })
   }, 250)
+}
+
+watch(companyIds, () => {
+  hasMore.value = true
+  loadPage({ reset: true })
+}, { deep: true })
+
+function onBilledFilterChange() {
+  hasMore.value = true
+  loadPage({ reset: true })
 }
 
 async function download(c) {
