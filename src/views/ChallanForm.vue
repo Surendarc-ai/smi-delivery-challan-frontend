@@ -117,6 +117,16 @@
     </div>
 
     <div class="field mt-5">
+      <label class="label">Approx value</label>
+      <input
+        v-model="form.approxValue"
+        class="input w-full min-w-0"
+        type="text"
+        placeholder="Approx value"
+      />
+    </div>
+
+    <div class="field mt-5">
       <label class="label">Summary</label>
       <textarea
         v-model="form.notes"
@@ -157,6 +167,7 @@ const form = reactive({
   partyDcNo: '',
   partyDcDate: '',
   partyGstin: '',
+  approxValue: '',
   notes: '',
   lines: [emptyLine()],
 })
@@ -281,6 +292,7 @@ async function loadChallan() {
   form.partyDcNo = c.partyDcNo || ''
   form.partyDcDate = c.partyDcDate ? new Date(c.partyDcDate).toISOString().slice(0, 10) : ''
   form.partyGstin = c.partyGstin || ''
+  form.approxValue = c.approxValue || ''
   form.notes = c.notes || ''
   form.lines = (c.lines || []).map((l) => {
     const item = l.item && typeof l.item === 'object' ? l.item : null
@@ -325,6 +337,7 @@ async function save() {
       partyDcNo: form.partyDcNo,
       partyDcDate: form.partyDcDate || null,
       partyGstin: form.partyGstin,
+      approxValue: form.approxValue,
       notes: form.notes,
       lines: form.lines
         .filter((l) => l.itemId || l.description?.trim() || l.itemName?.trim())
