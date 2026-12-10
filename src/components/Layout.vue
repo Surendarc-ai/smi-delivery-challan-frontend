@@ -69,7 +69,11 @@
       </header>
 
       <main class="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-6 bg-slate-100 w-full max-w-full">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <keep-alive include="Challans">
+            <component :is="Component" />
+          </keep-alive>
+        </router-view>
       </main>
     </div>
   </div>
@@ -96,6 +100,7 @@ const menuOpen = ref(false)
 
 function logout() {
   setToken(null)
+  try { sessionStorage.removeItem('dc_challan_filters') } catch { /* ignore */ }
   menuOpen.value = false
   router.push({ name: 'Login' })
 }

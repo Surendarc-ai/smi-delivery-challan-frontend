@@ -78,6 +78,8 @@ const props = defineProps({
   optionValue: { type: String, default: '_id' },
   optionLabel: { type: [String, Function], default: 'name' },
   pageSize: { type: Number, default: 30 },
+  /** Preloaded { value, label } entries so chips keep names after remount */
+  initialSelected: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['update:modelValue', 'change'])
@@ -159,20 +161,30 @@ function close() {
   search.value = ''
 }
 
+function selectedSnapshot(ids) {
+  return ids.map((id) => {
+    const key = String(id)
+    return selectedMap.value[key] || { value: id, label: key, raw: null }
+  })
+}
+
+function emitSelection(next) {
+  emit('update:modelValue', next)
+  emit('change', next, selectedSnapshot(next))
+}
+
 function toggleOption(opt) {
   selectedMap.value[String(opt.value)] = opt
   const exists = isSelected(opt.value)
   const next = exists
     ? props.modelValue.filter((v) => String(v) !== String(opt.value))
     : [...props.modelValue, opt.value]
-  emit('update:modelValue', next)
-  emit('change', next)
+  emitSelection(next)
 }
 
 function removeValue(value) {
   const next = props.modelValue.filter((v) => String(v) !== String(value))
-  emit('update:modelValue', next)
-  emit('change', next)
+  emitSelection(next)
 }
 
 function onListScroll(e) {
@@ -192,8 +204,23 @@ watch(search, () => {
   searchTimer = setTimeout(() => fetchOptions({ reset: true }), 250)
 })
 
+function hydrateInitialSelected() {
+  for (const item of props.initialSelected || []) {
+    if (!item) continue
+    const value = item.value ?? item[props.optionValue] ?? item
+    const key = String(value)
+    if (!key || selectedMap.value[key]) continue
+    selectedMap.value[key] = item.label != null
+      ? { value, label: String(item.label), raw: item.raw || item }
+      : normalizeOption(item)
+  }
+}
+
+watch(() => props.initialSelected, hydrateInitialSelected, { immediate: true, deep: true })
+
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
+  hydrateInitialSelected()
 })
 
 onUnmounted(() => {

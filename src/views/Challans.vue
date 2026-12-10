@@ -39,6 +39,14 @@
         <option value="true">Billed</option>
         <option value="false">Unbilled</option>
       </select>
+      <button
+        v-if="hasActiveFilters"
+        type="button"
+        class="btn secondary w-full sm:w-auto justify-center"
+        @click="clearFilters"
+      >
+        Clear filters
+      </button>
       <router-link class="btn w-full sm:w-auto justify-center" to="/challans/new">+ New Challan</router-link>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
@@ -131,10 +139,12 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SearchableMultiSelect from '../components/SearchableMultiSelect.vue'
 import { downloadPdf, request } from '../api/http'
 import { formatChallanNo } from '../utils/challanNo'
+
+defineOptions({ name: 'Challans' })
 
 const PAGE_SIZE = 30
 
@@ -149,9 +159,18 @@ const savingBilledId = ref('')
 const total = ref(0)
 const hasMore = ref(true)
 const sentinel = ref(null)
+const booted = ref(false)
+
+const hasActiveFilters = computed(() => Boolean(
+  search.value.trim()
+  || companyIds.value.length
+  || customerIds.value.length
+  || billedFilter.value,
+))
 
 let searchTimer = null
 let observer = null
+let clearingFilters = false
 
 function formatDate(d) {
   if (!d) return '—'
@@ -203,27 +222,33 @@ async function loadPage({ reset = false } = {}) {
   }
 }
 
-function onSearchInput() {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    hasMore.value = true
-    loadPage({ reset: true })
-  }, 250)
+function onFiltersChanged() {
+  if (clearingFilters) return
+  hasMore.value = true
+  loadPage({ reset: true })
 }
 
-watch(companyIds, () => {
-  hasMore.value = true
-  loadPage({ reset: true })
-}, { deep: true })
+function onSearchInput() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(onFiltersChanged, 250)
+}
 
-watch(customerIds, () => {
-  hasMore.value = true
-  loadPage({ reset: true })
-}, { deep: true })
+watch(companyIds, onFiltersChanged, { deep: true })
+watch(customerIds, onFiltersChanged, { deep: true })
 
 function onBilledFilterChange() {
-  hasMore.value = true
-  loadPage({ reset: true })
+  onFiltersChanged()
+}
+
+function clearFilters() {
+  clearTimeout(searchTimer)
+  clearingFilters = true
+  search.value = ''
+  companyIds.value = []
+  customerIds.value = []
+  billedFilter.value = ''
+  clearingFilters = false
+  onFiltersChanged()
 }
 
 async function download(c) {
@@ -276,6 +301,15 @@ function setupObserver() {
 }
 
 onMounted(async () => {
+  await loadPage({ reset: true })
+  await nextTick()
+  setupObserver()
+  booted.value = true
+})
+
+onActivated(async () => {
+  if (!booted.value) return
+  hasMore.value = true
   await loadPage({ reset: true })
   await nextTick()
   setupObserver()
