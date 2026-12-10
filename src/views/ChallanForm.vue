@@ -1,5 +1,12 @@
 <template>
   <div class="card">
+    <div
+      v-if="toast"
+      class="fixed top-4 right-4 z-[100] max-w-sm px-4 py-3 rounded-lg bg-emerald-600 text-white text-sm font-medium shadow-lg"
+      role="status"
+    >
+      {{ toast }}
+    </div>
     <h1>{{ isEdit ? `Edit Challan ${challanNoDisplay}` : 'New Delivery Challan' }}</h1>
     <p v-if="error" class="error">{{ error }}</p>
 
@@ -136,7 +143,7 @@
     </div>
 
     <div class="actions mt-5">
-      <button class="btn" :disabled="saving" @click="save">{{ saving ? 'Saving...' : 'Save' }}</button>
+      <button class="btn" type="button" :disabled="saving" @click="save">{{ saving ? 'Saving...' : 'Save' }}</button>
       <button v-if="isEdit" class="btn secondary" type="button" @click="download">View PDF</button>
       <router-link class="btn secondary" to="/challans">Cancel</router-link>
     </div>
@@ -144,7 +151,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SearchableSelect from '../components/SearchableSelect.vue'
 import { downloadPdf, request } from '../api/http'
@@ -158,6 +165,16 @@ const companies = ref([])
 const nextChallanNo = ref(null)
 const error = ref('')
 const saving = ref(false)
+const toast = ref('')
+let toastTimer = null
+
+function showToast(message) {
+  toast.value = message
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toast.value = ''
+  }, 2500)
+}
 
 const form = reactive({
   company: '',
@@ -368,13 +385,16 @@ async function save() {
         method: 'PUT',
         body: JSON.stringify(payload),
       })
+      showToast('Edited successfully')
     } else {
-      await request('/api/challans', {
+      const created = await request('/api/challans', {
         method: 'POST',
         body: JSON.stringify(payload),
       })
+      await router.replace({ name: 'ChallanEdit', params: { id: created._id } })
+      await loadChallan()
+      showToast('Created successfully')
     }
-    router.push('/')
   } catch (e) {
     error.value = e.message
   } finally {
@@ -410,5 +430,9 @@ onMounted(async () => {
   } catch (e) {
     error.value = e.message
   }
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(toastTimer)
 })
 </script>
