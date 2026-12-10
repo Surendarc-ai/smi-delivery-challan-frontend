@@ -20,6 +20,15 @@
           :option-label="(c) => `${c.code} — ${c.name}`"
         />
       </div>
+      <div class="w-full sm:w-64">
+        <SearchableMultiSelect
+          v-model="customerIds"
+          placeholder="All customers"
+          search-placeholder="Search customers..."
+          :load-options="loadCustomerOptions"
+          option-label="name"
+        />
+      </div>
       <select
         v-model="billedFilter"
         class="select w-full sm:w-auto sm:min-w-[130px]"
@@ -131,6 +140,7 @@ const PAGE_SIZE = 30
 
 const challans = ref([])
 const companyIds = ref([])
+const customerIds = ref([])
 const billedFilter = ref('')
 const search = ref('')
 const error = ref('')
@@ -159,6 +169,12 @@ async function loadCompanyOptions({ search: q }) {
   return { items, total: items.length, hasMore: false }
 }
 
+async function loadCustomerOptions({ search: q, skip, limit }) {
+  return request(
+    `/api/customers?search=${encodeURIComponent(q || '')}&limit=${limit}&skip=${skip}`,
+  )
+}
+
 async function loadPage({ reset = false } = {}) {
   if (loading.value) return
   if (!reset && !hasMore.value) return
@@ -173,6 +189,7 @@ async function loadPage({ reset = false } = {}) {
       skip: String(skip),
     })
     if (companyIds.value.length) params.set('company', companyIds.value.join(','))
+    if (customerIds.value.length) params.set('customer', customerIds.value.join(','))
     if (billedFilter.value) params.set('billed', billedFilter.value)
     const data = await request(`/api/challans?${params.toString()}`)
     const page = data.items || []
@@ -195,6 +212,11 @@ function onSearchInput() {
 }
 
 watch(companyIds, () => {
+  hasMore.value = true
+  loadPage({ reset: true })
+}, { deep: true })
+
+watch(customerIds, () => {
   hasMore.value = true
   loadPage({ reset: true })
 }, { deep: true })
